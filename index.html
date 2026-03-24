@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>番茄鐘計時器</title>
+  <style>
+    /* === 基礎樣式與 CSS 自訂屬性 === */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #1a1a2e;
+      --surface: #16213e;
+      --text: #eee;
+      --text-muted: #8892a4;
+      --primary: #e74c3c;
+      --primary-glow: rgba(231, 76, 60, 0.3);
+      --ring-track: rgba(255, 255, 255, 0.08);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: --primary 0.6s, --primary-glow 0.6s;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    /* === 休息主題（綠色） === */
+    body.break-mode {
+      --primary: #2ecc71;
+      --primary-glow: rgba(46, 204, 113, 0.3);
+    }
+
+    /* === 主容器 === */
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      padding: 20px;
+      width: 100%;
+      max-width: 500px;
+    }
+
+    /* === 狀態文字 === */
+    .status {
+      font-size: 1.4rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      color: var(--primary);
+      transition: color 0.6s;
+    }
+
+    /* === 計時器圓環區域 === */
+    .timer-ring-wrapper {
+      position: relative;
+      width: min(80vw, 360px);
+      height: min(80vw, 360px);
+    }
+
+    .timer-ring-wrapper svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: var(--ring-track);
+      stroke-width: 8;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--primary);
+      stroke-width: 8;
+      stroke-linecap: round;
+      transition: stroke 0.6s, stroke-dashoffset 0.3s linear;
+      filter: drop-shadow(0 0 8px var(--primary-glow));
+    }
+
+    /* === 超大倒數數字 === */
+    .timer-display {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .time {
+      font-size: clamp(3.5rem, 15vw, 6.5rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.05em;
+      line-height: 1;
+    }
+
+    /* === 番茄鐘計數 === */
+    .pomodoro-count {
+      font-size: 1rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .pomodoro-count span {
+      color: var(--primary);
+      font-weight: 700;
+      font-size: 1.2rem;
+      transition: color 0.6s;
+    }
+
+    /* === 控制按鈕 === */
+    .controls {
+      display: flex;
+      gap: 16px;
+    }
+
+    .btn {
+      font-size: 1.2rem;
+      font-weight: 600;
+      padding: 14px 40px;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      transition: background 0.3s, transform 0.15s, box-shadow 0.3s;
+      outline: none;
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 4px 20px var(--primary-glow);
+      min-width: 160px;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 6px 28px var(--primary-glow);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+
+    /* === 設定區域 === */
+    .settings {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 12px;
+    }
+
+    .setting-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .setting-item label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    .setting-item input {
+      width: 70px;
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 1.1rem;
+      font-weight: 600;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.3s;
+    }
+
+    .setting-item input:focus {
+      border-color: var(--primary);
+    }
+
+    .setting-item input:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* === 響應式 === */
+    @media (max-width: 480px) {
+      .controls {
+        flex-direction: column;
+        width: 100%;
+        padding: 0 20px;
+      }
+
+      .btn {
+        width: 100%;
+        padding: 16px;
+      }
+
+      .settings {
+        gap: 12px;
+      }
+    }
+
+    @media (min-height: 800px) {
+      .container {
+        gap: 32px;
+      }
+    }
+  </style>
+</head>
+<body class="work-mode">
+  <div class="container">
+    <!-- 狀態顯示 -->
+    <div class="status" id="status">專注中</div>
+
+    <!-- SVG 圓形進度環 + 倒數時間 -->
+    <div class="timer-ring-wrapper">
+      <svg viewBox="0 0 200 200">
+        <circle class="ring-track" cx="100" cy="100" r="90" />
+        <circle class="ring-progress" id="progress-ring" cx="100" cy="100" r="90"
+          stroke-dasharray="565.49" stroke-dashoffset="0" />
+      </svg>
+      <div class="timer-display">
+        <div class="time" id="time-display">25:00</div>
+      </div>
+    </div>
+
+    <!-- 番茄鐘計數 -->
+    <div class="pomodoro-count">
+      已完成 <span id="count">0</span> 個番茄鐘
+    </div>
+
+    <!-- 控制按鈕 -->
+    <div class="controls">
+      <button class="btn btn-primary" id="btn-toggle">開始</button>
+      <button class="btn btn-secondary" id="btn-reset">重置</button>
+    </div>
+
+    <!-- 設定區域 -->
+    <div class="settings">
+      <div class="setting-item">
+        <label>工作 (分鐘)</label>
+        <input type="number" id="setting-work" value="25" min="1" max="120">
+      </div>
+      <div class="setting-item">
+        <label>短休息 (分鐘)</label>
+        <input type="number" id="setting-short" value="5" min="1" max="30">
+      </div>
+      <div class="setting-item">
+        <label>長休息 (分鐘)</label>
+        <input type="number" id="setting-long" value="15" min="1" max="60">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // === 狀態管理 ===
+    const State = {
+      WORK: 'work',
+      SHORT_BREAK: 'short_break',
+      LONG_BREAK: 'long_break',
+    };
+
+    let mode = State.WORK;
+    let totalSeconds = 25 * 60;
+    let remainingSeconds = totalSeconds;
+    let isRunning = false;
+    let pomodoroCount = 0;
+    let timerInterval = null;
+    let startTimestamp = null;
+    let pausedRemaining = null;
+    let audioCtx = null;
+
+    // === DOM 元素 ===
+    const timeDisplay = document.getElementById('time-display');
+    const statusDisplay = document.getElementById('status');
+    const countDisplay = document.getElementById('count');
+    const progressRing = document.getElementById('progress-ring');
+    const btnToggle = document.getElementById('btn-toggle');
+    const btnReset = document.getElementById('btn-reset');
+    const settingWork = document.getElementById('setting-work');
+    const settingShort = document.getElementById('setting-short');
+    const settingLong = document.getElementById('setting-long');
+    const settingInputs = [settingWork, settingShort, settingLong];
+
+    const CIRCUMFERENCE = 2 * Math.PI * 90; // ~565.49
+
+    // === 顯示更新 ===
+    function formatTime(seconds) {
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateDisplay() {
+      timeDisplay.textContent = formatTime(remainingSeconds);
+
+      // 進度環
+      const progress = remainingSeconds / totalSeconds;
+      const offset = CIRCUMFERENCE * (1 - progress);
+      progressRing.style.strokeDashoffset = offset;
+
+      // 狀態文字與主題
+      if (mode === State.WORK) {
+        statusDisplay.textContent = '專注中';
+        document.body.classList.remove('break-mode');
+      } else {
+        statusDisplay.textContent = '休息中';
+        document.body.classList.add('break-mode');
+      }
+
+      // 番茄鐘計數
+      countDisplay.textContent = pomodoroCount;
+
+      // 按鈕文字
+      if (!isRunning) {
+        btnToggle.textContent = pausedRemaining !== null ? '繼續' : '開始';
+      } else {
+        btnToggle.textContent = '暫停';
+      }
+    }
+
+    // === 計時引擎 ===
+    function tick() {
+      const now = Date.now();
+      const elapsed = Math.floor((now - startTimestamp) / 1000);
+      remainingSeconds = Math.max(0, pausedRemaining - elapsed);
+      updateDisplay();
+
+      if (remainingSeconds <= 0) {
+        timerComplete();
+      }
+    }
+
+    function startTimer() {
+      if (isRunning) return;
+      isRunning = true;
+
+      // 初始化 AudioContext（需在使用者互動中）
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      // 請求通知權限
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+
+      startTimestamp = Date.now();
+      if (pausedRemaining === null) {
+        pausedRemaining = remainingSeconds;
+      }
+
+      timerInterval = setInterval(tick, 200);
+      setSettingsDisabled(true);
+      updateDisplay();
+    }
+
+    function pauseTimer() {
+      if (!isRunning) return;
+      isRunning = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+
+      // 記錄暫停時的剩餘秒數
+      pausedRemaining = remainingSeconds;
+      updateDisplay();
+    }
+
+    function resetTimer() {
+      isRunning = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      pausedRemaining = null;
+      startTimestamp = null;
+
+      totalSeconds = getModeDuration(mode);
+      remainingSeconds = totalSeconds;
+
+      setSettingsDisabled(false);
+      updateDisplay();
+    }
+
+    // === 計時完成 ===
+    function timerComplete() {
+      isRunning = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      pausedRemaining = null;
+      startTimestamp = null;
+
+      playAlarm();
+      sendNotification();
+
+      // 模式切換
+      if (mode === State.WORK) {
+        pomodoroCount++;
+        // 每 4 個番茄鐘長休息
+        if (pomodoroCount % 4 === 0) {
+          mode = State.LONG_BREAK;
+        } else {
+          mode = State.SHORT_BREAK;
+        }
+      } else {
+        mode = State.WORK;
+      }
+
+      totalSeconds = getModeDuration(mode);
+      remainingSeconds = totalSeconds;
+      setSettingsDisabled(false);
+      updateDisplay();
+    }
+
+    // === 輔助函式 ===
+    function getModeDuration(m) {
+      switch (m) {
+        case State.WORK: return (parseInt(settingWork.value) || 25) * 60;
+        case State.SHORT_BREAK: return (parseInt(settingShort.value) || 5) * 60;
+        case State.LONG_BREAK: return (parseInt(settingLong.value) || 15) * 60;
+      }
+    }
+
+    function setSettingsDisabled(disabled) {
+      settingInputs.forEach(input => input.disabled = disabled);
+    }
+
+    // === 提示音（Web Audio API） ===
+    function playAlarm() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+
+      // 播放三聲短音
+      for (let i = 0; i < 3; i++) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.type = 'sine';
+        osc.frequency.value = 660;
+
+        const start = now + i * 0.3;
+        gain.gain.setValueAtTime(0.3, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+
+        osc.start(start);
+        osc.stop(start + 0.2);
+      }
+    }
+
+    // === 瀏覽器通知 ===
+    function sendNotification() {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+      const msg = mode === State.WORK
+        ? '休息一下吧！'
+        : '休息結束，開始專注！';
+
+      new Notification('番茄鐘', { body: msg });
+    }
+
+    // === 設定欄位變更 ===
+    function onSettingChange() {
+      if (isRunning) return;
+      totalSeconds = getModeDuration(mode);
+      remainingSeconds = totalSeconds;
+      pausedRemaining = null;
+      updateDisplay();
+    }
+
+    settingInputs.forEach(input => {
+      input.addEventListener('change', onSettingChange);
+    });
+
+    // === 按鈕事件 ===
+    btnToggle.addEventListener('click', () => {
+      if (isRunning) {
+        pauseTimer();
+      } else {
+        startTimer();
+      }
+    });
+
+    btnReset.addEventListener('click', resetTimer);
+
+    // === 初始化 ===
+    updateDisplay();
+  </script>
+</body>
+</html>
